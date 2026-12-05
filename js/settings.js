@@ -4,7 +4,8 @@ const DEFAULTS = {
   proxy: '',        // CORS proxy, e.g. https://my-proxy.example.workers.dev/?url=
   country: 'US',    // Apple Podcasts directory storefront
   speed: 1,
-  autoDelete: false // delete a download once the episode is played
+  autoDelete: false, // delete a download once the episode is played
+  hidePlayed: false  // hide played episodes in a show's episode list
 };
 
 let current = load();

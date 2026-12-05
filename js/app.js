@@ -160,10 +160,20 @@ function downloadButton(ep, dl, active) {
   return iconBtn('download', 'Download for offline', () => startDownload(ep), 'dl-btn');
 }
 
+// Set by the podcast view so its "N played" count stays current.
+let onPlayedChange = null;
+
 function refreshEpisode(key) {
   if (!key) return;
+  onPlayedChange?.();
   for (const el of document.querySelectorAll('article.ep')) {
     if (el.dataset.key !== key) continue;
+    // In a show's list with "Hide played" on, an episode that just became played drops out,
+    // unless it is the one loaded in the player.
+    if (el._opts?.hideIfPlayed && settings.get('hidePlayed') && state.progress.get(key)?.completed && state.current?.key !== key) {
+      el.remove();
+      continue;
+    }
     const fresh = episodeRow(el._ep, el._opts);
     if (el.classList.contains('open')) fresh.classList.add('open');
     el.replaceWith(fresh);
@@ -634,14 +644,20 @@ async function viewPodcast(root, id) {
   state.podcasts.set(p.id, p);
   setTitle(p.title, true);
 
-  const favBtn = h('button', { class: 'btn', type: 'button' });
+  // Small heart next to the title. Removing a favorite asks first, so a stray tap can't drop it.
+  const favBtn = h('button', { class: 'icon-btn fav-btn', type: 'button' });
   const paintFav = () => {
     const on = state.favorites.has(p.id);
-    favBtn.replaceChildren(icon(on ? 'heartFill' : 'heart'), on ? 'Favorited' : 'Add to favorites');
-    favBtn.classList.toggle('primary', on);
+    const label = on ? 'Remove from favorites' : 'Add to favorites';
+    favBtn.replaceChildren(icon(on ? 'heartFill' : 'heart'));
+    favBtn.classList.toggle('on', on);
+    favBtn.setAttribute('aria-label', label);
+    favBtn.setAttribute('aria-pressed', String(on));
+    favBtn.title = label;
   };
   favBtn.addEventListener('click', async () => {
     if (state.favorites.has(p.id)) {
+      if (!confirm(`Remove "${p.title}" from your favorites?`)) return;
       await db.del('favorites', p.id);
       state.favorites.delete(p.id);
       toast('Removed from favorites');
@@ -658,24 +674,43 @@ async function viewPodcast(root, id) {
   const note = h('p', { class: 'note', hidden: true });
   const list = h('div', { class: 'ep-list' });
   const more = h('div', { class: 'more' });
+  const count = h('span', {});
+  const hideCb = h('input', { type: 'checkbox', checked: settings.get('hidePlayed') });
+  hideCb.addEventListener('change', () => { settings.set('hidePlayed', hideCb.checked); paint(true); });
+  const tools = h('div', { class: 'list-tools', hidden: true }, count, h('label', { class: 'switch' }, hideCb, 'Hide played'));
   root.replaceChildren(
     h('section', { class: 'show-head' },
       art(p.artwork, ''),
-      h('div', {},
-        h('h2', {}, p.title),
-        h('p', {}, [p.author, p.genre].filter(Boolean).join(' · ')),
-        favBtn)),
-    note, list, more);
+      h('div', { class: 'show-info' },
+        h('div', { class: 'show-title-row' }, h('h2', {}, p.title), favBtn),
+        h('p', {}, [p.author, p.genre].filter(Boolean).join(' · ')))),
+    note, tools, list, more);
 
   let episodes = [];
+  let visible = [];
   let shown = 0;
+  const isPlayed = (ep) => !!state.progress.get(ep.key)?.completed;
+  const paintCount = () => {
+    const played = episodes.filter(isPlayed).length;
+    tools.hidden = !episodes.length;
+    count.textContent = `${episodes.length} episodes${played ? ` · ${played} played` : ''}`;
+  };
+  onPlayedChange = paintCount;
   const paint = (reset) => {
-    if (reset) { list.replaceChildren(); shown = 0; }
-    const next = episodes.slice(shown, shown + PAGE);
-    list.append(...next.map((ep) => episodeRow(ep)));
+    if (reset) {
+      visible = settings.get('hidePlayed') ? episodes.filter((ep) => !isPlayed(ep)) : episodes;
+      list.replaceChildren();
+      shown = 0;
+      paintCount();
+      if (episodes.length && !visible.length) {
+        list.append(emptyState('checkCircle', 'All caught up', 'Every episode is played. Turn off "Hide played" to see them.'));
+      }
+    }
+    const next = visible.slice(shown, shown + PAGE);
+    list.append(...next.map((ep) => episodeRow(ep, { hideIfPlayed: true })));
     shown += next.length;
-    more.replaceChildren(shown < episodes.length
-      ? h('button', { class: 'btn', type: 'button', onclick: () => paint(false) }, `Show more (${episodes.length - shown} left)`)
+    more.replaceChildren(shown < visible.length
+      ? h('button', { class: 'btn', type: 'button', onclick: () => paint(false) }, `Show more (${visible.length - shown} left)`)
       : '');
   };
 
@@ -890,6 +925,7 @@ const ROUTES = { search: viewSearch, podcast: viewPodcast, favorites: viewFavori
 
 function route() {
   renderToken++;
+  onPlayedChange = null;
   const [name, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
   const view = ROUTES[name] ? name : 'favorites';
   const tab = view === 'podcast' ? null : view;

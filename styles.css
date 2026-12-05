@@ -122,6 +122,14 @@ main { max-width: 760px; margin: 0 auto; padding: 16px; outline: none; }
 .show-head img { width: 112px; height: 112px; border-radius: 14px; object-fit: cover; box-shadow: var(--shadow); background: var(--surface-2); flex: none; }
 .show-head h2 { margin: 0 0 4px; font-size: 20px; line-height: 1.25; }
 .show-head p { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+.show-info { min-width: 0; flex: 1; }
+.show-title-row { display: flex; align-items: flex-start; gap: 4px; }
+.show-title-row h2 { flex: 1; min-width: 0; }
+.fav-btn { width: 36px; height: 36px; margin: -6px -8px 0 0; }
+.fav-btn .ic { width: 22px; height: 22px; }
+.list-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+.switch { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text); cursor: pointer; white-space: nowrap; }
+.switch input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .note { font-size: 13px; color: var(--muted); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; }
 
 /* Episode rows */

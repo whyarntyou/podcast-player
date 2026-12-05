@@ -2,7 +2,7 @@
 // artwork cache. Audio and API requests are never handled here: downloaded
 // episodes live in IndexedDB and are played from Blob URLs.
 // Bump VERSION whenever you deploy changed files.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL = `shell-${VERSION}`;
 const IMAGES = 'images-v1';
 const MAX_IMAGES = 200;
