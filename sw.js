@@ -1,8 +1,11 @@
 // Service worker: caches the app shell for offline use and keeps a small
 // artwork cache. Audio and API requests are never handled here: downloaded
 // episodes live in IndexedDB and are played from Blob URLs.
-// Bump VERSION whenever you deploy changed files.
-const VERSION = 'v2';
+// App files are fetched network first (with a short timeout) and fall back to
+// the cached copy offline, so phones pick up new deploys on the next launch.
+// Bumping VERSION is still worthwhile: it makes open apps reload right away.
+const VERSION = 'v3';
+const NETWORK_TIMEOUT = 3500;
 const SHELL = `shell-${VERSION}`;
 const IMAGES = 'images-v1';
 const MAX_IMAGES = 200;
@@ -22,7 +25,12 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(SHELL).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache: 'reload' skips the browser's HTTP cache so a new version never stores stale files.
+  event.waitUntil(
+    caches.open(SHELL)
+      .then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -38,10 +46,10 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // App shell: serve from cache, refresh in the background.
+  // App shell: network first, cached copy when offline or slow.
   if (url.origin === self.location.origin) {
     if (req.headers.has('range')) return;
-    event.respondWith(staleWhileRevalidate(req));
+    event.respondWith(networkFirst(req, url));
     return;
   }
 
@@ -51,16 +59,20 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
-async function staleWhileRevalidate(req) {
+async function networkFirst(req, url) {
   const cache = await caches.open(SHELL);
-  const key = req.mode === 'navigate' ? './index.html' : req;
-  const cached = await cache.match(key, { ignoreSearch: true });
-  const network = fetch(req)
+  const key = req.mode === 'navigate' ? './index.html' : url.origin + url.pathname;
+  // no-cache: always revalidate with the server (cheap 304 when unchanged).
+  const network = fetch(url.href, { cache: 'no-cache', credentials: 'same-origin' })
     .then((res) => {
       if (res.ok && res.type === 'basic') cache.put(key, res.clone());
       return res;
     })
     .catch(() => null);
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), NETWORK_TIMEOUT));
+  const fresh = await Promise.race([network, timeout]);
+  if (fresh) return fresh;
+  const cached = await cache.match(key, { ignoreSearch: true });
   return cached || (await network) || new Response('Offline', { status: 503 });
 }
 

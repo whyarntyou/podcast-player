@@ -978,6 +978,19 @@ async function boot() {
   route();
 
   if ('serviceWorker' in navigator) {
+    // When a newer version takes over an already-running app, reload once so the
+    // new files are used. If an episode is playing, don't cut it off: ask instead.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloading) return;
+      if (loaded && !audio.paused) {
+        toast('An update is ready. Close and reopen the app to use it.', 6000);
+        return;
+      }
+      reloading = true;
+      saveProgress().finally(() => location.reload());
+    });
     navigator.serviceWorker.register('./sw.js').catch(() => { /* offline shell unavailable */ });
   }
 }
